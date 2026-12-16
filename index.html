@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4ecdc">
+<title>딱 한 단어</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#f4ecdc;--paper:#fffaf0;--ink:#22252e;--soft:#7a7668;--line:#22252e;--hot:#ff5436;--ok:#1f9d6b;--sun:#ffc93c;--sky:#cfe6ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;font-size:17px;line-height:1.45}
+body{min-height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#app{max-width:480px;margin:0 auto;padding:14px 16px 40px}
+h1,h2,.d{font-family:"Jua",inherit;font-weight:400;letter-spacing:.01em}
+h1{font-size:54px;line-height:1;margin:48px 0 6px}
+h1 span{color:var(--hot)}
+h2{font-size:26px;margin:18px 0 10px;line-height:1.2}
+p{margin:8px 0}.soft{color:var(--soft);font-size:15px}
+.box{background:var(--paper);border:2.5px solid var(--line);border-radius:18px;padding:16px;box-shadow:4px 4px 0 var(--line);margin:14px 0}
+input{width:100%;font:inherit;font-size:20px;padding:13px 14px;border:2.5px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);outline:none}
+input:focus{border-color:var(--hot)}
+button{font:inherit;font-family:"Jua",inherit;font-size:20px;padding:13px 16px;border:2.5px solid var(--line);border-radius:14px;background:var(--hot);color:#fff;width:100%;box-shadow:3px 3px 0 var(--line);cursor:pointer;margin-top:10px}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--line)}
+button.alt{background:var(--paper);color:var(--ink)}
+button.ok{background:var(--ok)}
+button.txt{background:none;border:none;box-shadow:none;color:var(--soft);font-family:inherit;font-size:15px;text-decoration:underline;padding:8px;width:auto}
+button:disabled{opacity:.4}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.bar{display:flex;align-items:center;gap:8px;font-family:"Jua";font-size:17px}
+.bar .pill{background:var(--paper);border:2px solid var(--line);border-radius:999px;padding:3px 11px}
+.bar .sp{flex:1}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);display:inline-block}
+.dot.bad{background:var(--hot);animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.25}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+.chip{font-size:14px;padding:3px 10px;border-radius:999px;border:2px solid var(--line);background:var(--paper)}
+.chip.g{background:var(--sun)}.chip.off{opacity:.4;border-style:dashed}.chip.done{background:#d5f3e3}
+.word{font-family:"Jua";font-size:44px;text-align:center;padding:18px 8px;background:var(--sun);border:2.5px solid var(--line);border-radius:18px;box-shadow:4px 4px 0 var(--line);word-break:keep-all;margin:12px 0}
+.word small{display:block;font-size:15px;font-family:inherit;opacity:.7}
+.nums{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+.nums button{font-size:30px;padding:18px 0;margin:0;background:var(--sky);color:var(--ink)}
+ol.card{list-style:none;margin:0;padding:0;counter-reset:c}
+ol.card li{counter-increment:c;padding:9px 4px;border-bottom:2px dashed #d9cfb8;font-size:20px;display:flex;gap:12px;align-items:center}
+ol.card li:last-child{border:0}
+ol.card li:before{content:counter(c);font-family:"Jua";width:30px;height:30px;border-radius:50%;background:var(--sky);border:2px solid var(--line);display:grid;place-items:center;font-size:17px;flex:none}
+.clues{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.clue{background:#fff;border:2.5px solid var(--line);border-radius:14px;padding:12px 8px 8px;text-align:center;box-shadow:3px 3px 0 var(--line);transform:rotate(-1deg);min-height:78px}
+.clue:nth-child(even){transform:rotate(1.2deg)}
+.clue b{font-family:"Jua";font-weight:400;font-size:25px;display:block;word-break:break-all;line-height:1.15}
+.clue i{font-style:normal;font-size:13px;color:var(--soft)}
+.clue.x{background:#e9e2d2;box-shadow:none;border-style:dashed}.clue.x b{text-decoration:line-through;color:var(--soft)}
+button.clue{color:var(--ink);font-family:inherit;margin:0;width:auto}
+.big{font-size:60px;text-align:center;margin:26px 0 0}
+.center{text-align:center}
+.banner{font-family:"Jua";font-size:34px;text-align:center;padding:14px;border-radius:18px;border:2.5px solid var(--line);color:#fff;box-shadow:4px 4px 0 var(--line);margin:12px 0}
+.banner.correct{background:var(--ok)}.banner.wrong{background:var(--hot)}.banner.pass{background:#8a8676}
+.score{font-family:"Jua";font-size:96px;text-align:center;line-height:1;margin:20px 0 0}.score small{font-size:34px;color:var(--soft)}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.code{font-family:"Jua";font-size:58px;letter-spacing:.14em;text-align:center;line-height:1.1}
+</style>
+</head>
+<body>
+<div id="app"><div id="top"></div><div id="main"></div></div>
+<div id="toast"></div>
+<script>
+const WORDS=`사과 바나나 수박 딸기 김치 라면 떡볶이 치킨 피자 김밥 비빔밥 삼겹살 짜장면 아이스크림 초콜릿 커피 우유 케이크 팝콘 햄버거 호랑이 토끼 고양이 강아지 코끼리 기린 펭귄 상어 고래 독수리 거북이 개구리 나비 모기 공룡 학교 병원 도서관 편의점 놀이공원 영화관 노래방 찜질방 공항 지하철 버스 택시 비행기 자전거 기차 배 로켓 엘리베이터 바다 산 강 섬 사막 화산 무지개 번개 눈사람 태풍 달 별 태양 우주 봄 여름 가을 겨울 크리스마스 설날 추석 생일 결혼식 졸업 소풍 시험 숙제 방학 축구 야구 농구 수영 태권도 스키 볼링 마라톤 올림픽 피아노 기타 드럼 노래 춤 영화 만화 게임 마술 사진 그림 의사 경찰 소방관 선생님 요리사 가수 배우 과학자 농부 군인 대통령 왕 공주 해적 닌자 유령 좀비 뱀파이어 외계인 로봇 용 천사 마녀 산타 휴대폰 컴퓨터 텔레비전 냉장고 세탁기 에어컨 시계 안경 우산 가방 신발 모자 양말 반지 열쇠 거울 침대 의자 책 연필 가위 풍선 촛불 선물 돈 지갑 편지 지도 망원경 카메라 인터넷 비밀번호 알람 꿈 사랑 우정 거짓말 비밀 약속 용기 행운 방귀 하품 눈물 웃음 감기 주사 치과 다이어트 운동 낮잠 이사 여행 캠핑 낚시 등산 쇼핑 택배 월급 회사 회의 야근 휴가 면접 군대 수능 급식 동아리 소개팅 첫사랑 이별 한강 제주도 서울 부산 독도 한복 한글 세종대왕 이순신 태극기 김장 떡국 송편 윷놀이 제기차기 숨바꼭질 가위바위보 보물 미로 퍼즐 주사위 체스 바둑 불꽃놀이 눈싸움 물총 그네 미끄럼틀 시소 수영장 온천 동물원 박물관 시장 은행 우체국 주유소 세차 신호등 횡단보도 다리 터널 등대 성 피라미드 에펠탑 북극 정글 동굴 폭포 지진 안개 그림자 메아리 중력 자석 전기 불 얼음 소금 설탕 꿀 고추 마늘 양파 감자 고구마 옥수수 버섯 계란 치즈 두부 만두 호떡 붕어빵 빙수 솜사탕`.split(/\s+/);
+
+/*LOGIC-START*/
+const TOTAL=13, MINP=3;
+const norm=s=>String(s==null?'':s).trim().toLowerCase().replace(/\s+/g,'');
+function newState(code,hostId){return{code,hostId,phase:'lobby',players:[],score:0,deckLeft:TOTAL,round:0,gi:-1,card:null,pick:null,word:null,clues:{},guess:null,outcome:null,used:[]}}
+function drawCard(S){
+  let pool=WORDS.filter(w=>!S.used.includes(w));
+  if(pool.length<5){S.used=[];pool=WORDS.slice()}
+  const c=[];while(c.length<5)c.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  S.used.push(...c);return c;
+}
+const guesser=S=>S.players[S.gi];
+const givers=S=>S.players.filter((p,i)=>i!==S.gi);
+function startRound(S){
+  const n=S.players.length;
+  for(let i=1;i<=n;i++){const k=((S.gi+i)%n+n)%n;if(S.players[k].online){S.gi=k;break}}
+  S.round++;S.card=drawCard(S);S.pick=null;S.word=null;S.clues={};S.guess=null;S.outcome=null;S.phase='pick';
+}
+function toReview(S){
+  const cnt={};for(const k in S.clues){const n=norm(S.clues[k].text);cnt[n]=(cnt[n]||0)+1}
+  for(const k in S.clues){const n=norm(S.clues[k].text);S.clues[k].invalid=cnt[n]>1||n===norm(S.word)}
+  S.phase='review';
+}
+function checkCluesDone(S){
+  if(S.phase!=='clue')return;
+  const g=givers(S).filter(p=>p.online);
+  if(g.length&&g.every(p=>S.clues[p.id]))toReview(S);
+}
+function finish(S,o){
+  S.outcome=o;
+  if(o==='correct'){S.score++;S.deckLeft--}
+  else if(o==='pass'){S.deckLeft--}
+  else if(S.deckLeft>=2){S.deckLeft-=2}
+  else{S.deckLeft=0;if(S.score>0)S.score--}
+  S.phase='result';
+}
+function act(S,pid,m){
+  const isHost=pid===S.hostId, me=S.players.find(p=>p.id===pid);
+  if(!me)return;
+  const inGame=S.phase!=='lobby'&&S.phase!=='end';
+  const isG=inGame&&guesser(S).id===pid, isGiver=inGame&&!isG;
+  switch(m.a){
+    case'start':
+      if(!isHost||inGame||S.players.filter(p=>p.online).length<MINP)return;
+      S.score=0;S.deckLeft=TOTAL;S.round=0;S.gi=Math.floor(Math.random()*S.players.length)-1;startRound(S);break;
+    case'kick':
+      if(!isHost||S.phase!=='lobby'||m.pid===S.hostId)return;
+      S.players=S.players.filter(p=>p.id!==m.pid);break;
+    case'pick':
+      if(S.phase!=='pick'||!isG||!(m.i>=0&&m.i<5))return;
+      S.pick=m.i|0;S.word=S.card[S.pick];S.phase='clue';break;
+    case'repick':
+      if(S.phase!=='clue'||!isGiver)return;
+      S.pick=null;S.word=null;S.clues={};S.phase='pick';break;
+    case'clue':{
+      if(S.phase!=='clue'||!isGiver)return;
+      const t=String(m.text||'').trim().slice(0,15);
+      if(!t||/\s/.test(t))return;
+      S.clues[pid]={text:t,invalid:false};checkCluesDone(S);break}
+    case'close':
+      if(S.phase!=='clue'||!isHost||!Object.keys(S.clues).length)return;
+      toReview(S);break;
+    case'toggle':
+      if(S.phase!=='review'||!isGiver||!S.clues[m.pid])return;
+      S.clues[m.pid].invalid=!S.clues[m.pid].invalid;break;
+    case'reveal':
+      if(S.phase!=='review'||!isGiver)return;
+      S.phase='guess';break;
+    case'guess':{
+      if(S.phase!=='guess'||!isG)return;
+      const t=String(m.text||'').trim().slice(0,20);if(!t)return;
+      S.guess=t;if(norm(t)===norm(S.word))finish(S,'correct');else S.phase='judge';break}
+    case'pass':
+      if(S.phase!=='guess'||!isG)return;
+      finish(S,'pass');break;
+    case'judge':
+      if(S.phase!=='judge'||!isGiver)return;
+      finish(S,m.ok?'correct':'wrong');break;
+    case'next':
+      if(S.phase!=='result')return;
+      if(S.deckLeft<=0)S.phase='end';else startRound(S);break;
+    case'skip':
+      if(!isHost||!inGame||S.phase==='result')return;
+      startRound(S);break;
+    default:return;
+  }
+  return true;
+}
+function viewFor(S,pid){
+  const inGame=S.phase!=='lobby'&&S.phase!=='end';
+  const g=inGame?guesser(S):null, isG=!!g&&g.id===pid;
+  const open=S.phase==='result'||S.phase==='end';
+  const name=id=>(S.players.find(p=>p.id===id)||{}).name||'?';
+  let clues=[],cancelled=0;
+  const all=Object.keys(S.clues).map(k=>({pid:k,name:name(k),text:S.clues[k].text,invalid:S.clues[k].invalid}));
+  if(open)clues=all;
+  else if(isG){if(S.phase==='guess'||S.phase==='judge'){clues=all.filter(c=>!c.invalid);cancelled=all.length-clues.length}}
+  else if(S.phase!=='clue')clues=all;
+  return{code:S.code,phase:S.phase,me:pid,hostId:S.hostId,total:TOTAL,minP:MINP,
+    players:S.players.map(p=>({id:p.id,name:p.name,online:p.online,done:S.phase==='clue'&&!!S.clues[p.id]})),
+    guesserId:g?g.id:null,score:S.score,deckLeft:S.deckLeft,round:S.round,
+    card:(isG&&!open)?null:S.card,pick:S.pick,word:(isG&&!open)?null:S.word,
+    clues,cancelled,myClue:S.clues[pid]?S.clues[pid].text:null,nClues:all.length,
+    guess:S.guess,outcome:S.outcome,solo:!!S.solo};
+}
+/*LOGIC-END*/
+
+/* ---------- 저장소 ---------- */
+const LOCAL=new URLSearchParams(location.search).has('local'); // PC에서 탭 여러 개로 테스트하는 모드
+const stg=(()=>{try{return LOCAL?sessionStorage:localStorage}catch(e){return null}})();
+const store={get(k){try{return JSON.parse(stg.getItem(k))}catch(e){return null}},set(k,v){try{stg.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{stg.removeItem(k)}catch(e){}}};
+let PID=store.get('ddak-pid');if(!PID){PID=Math.random().toString(36).slice(2,10);store.set('ddak-pid',PID)}
+
+/* ---------- 통신 ---------- */
+const PREFIX='ddak-handaneo-v1-';
+function PeerHost(code,h){
+  const conns={};let n=0,dead=false;
+  const peer=new Peer(PREFIX+code,{debug:0});
+  peer.on('open',()=>h.onOpen());
+  peer.on('connection',c=>{const cid='c'+(++n);conns[cid]=c;
+    c.on('data',d=>h.onMsg(cid,d));
+    const bye=()=>{if(conns[cid]){delete conns[cid];h.onClose(cid)}};c.on('close',bye);c.on('error',bye)});
+  peer.on('disconnected',()=>{if(!dead)setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
+  peer.on('error',e=>{if(!dead)h.onError(e.type)});
+  return{send(cid,m){const c=conns[cid];if(c&&c.open)try{c.send(m)}catch(e){}},close(){dead=true;try{peer.destroy()}catch(e){}}};
+}
+function PeerClient(code,h){
+  let conn,dead=false;
+  const peer=new Peer(undefined,{debug:0});
+  peer.on('open',()=>{conn=peer.connect(PREFIX+code,{reliable:true});
+    conn.on('open',()=>{if(!dead)h.onOpen()});conn.on('data',d=>{if(!dead)h.onMsg(d)});
+    const bye=()=>{if(!dead)h.onClose()};conn.on('close',bye);conn.on('error',bye)});
+  peer.on('error',e=>{if(!dead)h.onError(e.type)});
+  return{send(m){if(conn&&conn.open)try{conn.send(m)}catch(e){}},close(){dead=true;try{peer.destroy()}catch(e){}}};
+}
+function LocalHost(code,h){
+  const ch=new BroadcastChannel('ddak-'+code);
+  ch.onmessage=e=>{if(e.data.to==='host')h.onMsg(e.data.from,e.data.d)};
+  setTimeout(()=>h.onOpen(),0);
+  return{send(cid,m){ch.postMessage({to:cid,d:m})},close(){ch.close()}};
+}
+function LocalClient(code,h){
+  const ch=new BroadcastChannel('ddak-'+code),cid='c'+Math.random().toString(36).slice(2,8);
+  ch.onmessage=e=>{if(e.data.to===cid)h.onMsg(e.data.d)};
+  setTimeout(()=>h.onOpen(),0);
+  return{send(m){ch.postMessage({to:'host',from:cid,d:m})},close(){ch.close()}};
+}
+
+/* ---------- 앱 상태 ---------- */
+let role=null,net=null,S=null,V=null,linkOK=false,everJoined=false;
+let myName=(store.get('ddak-name')||''),ui={editing:false,key:''};
+const cidOf={},pidOf={},seen={};
+let lastHeard=0,retryT=null,hostTries=0;
+
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2200)}
+function wake(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}}
+
+/* 방장 */
+function createRoom(){
+  const code=String(Math.floor(1000+Math.random()*9000));
+  S=newState(code,PID);S.players.push({id:PID,name:myName,online:true});
+  role='host';store.set('ddak-session',{role,code});startHost();
+}
+function startHost(){
+  linkOK=false;
+  const mk=LOCAL?LocalHost:PeerHost;
+  net=mk(S.code,{
+    onOpen(){linkOK=true;hostTries=0;broadcast()},
+    onMsg(cid,m){
+      if(!m||typeof m!=='object')return;
+      if(m.t==='join'){
+        const pid=String(m.pid||'').slice(0,20),nm=String(m.name||'').trim().slice(0,10)||'이름없음';if(!pid)return;
+        let p=S.players.find(x=>x.id===pid);
+        if(!p){p={id:pid,name:nm,online:true};S.players.push(p)}else{p.online=true;p.name=nm}
+        cidOf[pid]=cid;pidOf[cid]=pid;seen[pid]=Date.now();broadcast();return;
+      }
+      const pid=pidOf[cid];if(!pid){net.send(cid,{t:'rejoin'});return}
+      seen[pid]=Date.now();
+      if(m.t==='ping'){net.send(cid,{t:'pong'});const p=S.players.find(x=>x.id===pid);if(p&&!p.online){p.online=true;broadcast()}}
+      else if(m.t==='act'){if(act(S,pid,m))broadcast()}
+    },
+    onClose(cid){const pid=pidOf[cid];delete pidOf[cid];if(pid&&cidOf[pid]===cid)setOffline(pid)},
+    onError(type){
+      if(type==='unavailable-id'){
+        net.close();
+        if(S.phase==='lobby'&&S.players.length===1&&hostTries===0){createRoom();return}
+        if(++hostTries<8)setTimeout(startHost,3000);else toast('방을 다시 열지 못했어요. 새로 만들어 주세요.');
+      }else if(type==='network'||type==='server-error'||type==='socket-error'){linkOK=false;render()}
+    }
+  });
+  render();
+}
+function setOffline(pid){
+  const p=S.players.find(x=>x.id===pid);if(!p||!p.online)return;
+  p.online=false;delete cidOf[pid];checkCluesDone(S);broadcast();
+}
+function broadcast(){
+  store.set('ddak-state',S);
+  for(const p of S.players)if(p.id!==PID&&cidOf[p.id])net.send(cidOf[p.id],{t:'view',v:viewFor(S,p.id)});
+  V=viewFor(S,PID);render();
+  if(S.solo){clearTimeout(botT);botT=setTimeout(botStep,900)}
+}
+/* 혼자 연습: 통신 없이 로봇 3명과 */
+let botT=null;
+function soloRoom(){
+  S=newState('연습',PID);S.solo=true;
+  S.players.push({id:PID,name:myName,online:true});
+  ['로봇A','로봇B','로봇C'].forEach((n,i)=>S.players.push({id:'bot'+i,name:n,online:true,bot:true}));
+  role='host';net={send(){},close(){}};linkOK=true;broadcast();
+}
+function botStep(){
+  if(!S||!S.solo||S.phase==='lobby'||S.phase==='end'||S.phase==='result')return;
+  const g=guesser(S),bots=givers(S).filter(p=>p.bot),rw=()=>{let w;do{w=WORDS[Math.floor(Math.random()*WORDS.length)]}while(w===S.word);return w};
+  let ok=false;
+  if(S.phase==='pick'&&g.bot)ok=act(S,g.id,{a:'pick',i:Math.floor(Math.random()*5)});
+  else if(S.phase==='clue'){
+    const b=bots.find(p=>!S.clues[p.id]),prev=Object.values(S.clues).map(c=>c.text);
+    if(b)ok=act(S,b.id,{a:'clue',text:prev.length&&Math.random()<.3?prev[0]:rw()});
+  }
+  else if(S.phase==='review'&&!g.bot&&bots.length)ok=act(S,bots[0].id,{a:'reveal'});
+  else if(S.phase==='guess'&&g.bot)ok=act(S,g.id,{a:'guess',text:Math.random()<.6?S.word:rw()});
+  else if(S.phase==='judge'&&!g.bot&&bots.length)ok=act(S,bots[0].id,{a:'judge',ok:false});
+  if(ok)broadcast();
+}
+setInterval(()=>{
+  if(role==='host'&&S&&!S.solo){const now=Date.now();for(const p of S.players)if(p.id!==PID&&p.online&&now-(seen[p.id]||0)>14000)setOffline(p.id)}
+  if(role==='client'){send({t:'ping'});if(Date.now()-lastHeard>12000)reconnect()}
+},4000);
+
+/* 참가자 */
+function joinRoom(code){
+  role='client';store.set('ddak-session',{role,code});
+  linkOK=false;lastHeard=Date.now();
+  const mk=LOCAL?LocalClient:PeerClient;
+  if(net)net.close();
+  net=mk(code,{
+    onOpen(){net.send({t:'join',pid:PID,name:myName})},
+    onMsg(m){lastHeard=Date.now();
+      if(m.t==='view'){V=m.v;linkOK=true;everJoined=true;render()}
+      else if(m.t==='rejoin')net.send({t:'join',pid:PID,name:myName})},
+    onClose(){linkOK=false;render();clearTimeout(retryT);retryT=setTimeout(reconnect,2000)},
+    onError(type){
+      if(type==='peer-unavailable'&&!everJoined&&!V){leave(true);toast('방을 찾을 수 없어요. 코드를 확인해 주세요.');return}
+      linkOK=false;render();clearTimeout(retryT);retryT=setTimeout(reconnect,2500);
+    }
+  });
+  render();
+}
+function reconnect(){if(role!=='client')return;const s=store.get('ddak-session');if(s)joinRoom(s.code)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();if(role==='client'&&!linkOK)reconnect()}});
+
+function send(m){
+  if(role==='host'){if(m.t==='act'&&act(S,PID,m))broadcast()}
+  else if(net)net.send(m);
+}
+function leave(silent){
+  store.del('ddak-session');store.del('ddak-state');
+  if(net)net.close();net=null;role=null;S=null;V=null;everJoined=false;clearTimeout(retryT);clearTimeout(botT);
+  if(!silent)history.replaceState(null,'',location.pathname+(LOCAL?'?local':''));
+  render();
+}
+
+/* ---------- 화면 ---------- */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pname=id=>{const p=V.players.find(p=>p.id===id);return p?esc(p.name):'?'};
+function clueTiles(list,tap){
+  if(!list.length)return'<p class="soft center">남은 힌트가 없어요…</p>';
+  return'<div class="clues">'+list.map(c=>tap
+    ?`<button class="clue ${c.invalid?'x':''}" data-act="toggle" data-pid="${esc(c.pid)}"><b>${esc(c.text)}</b><i>${esc(c.name)}${c.invalid?' · 취소됨':''}</i></button>`
+    :`<div class="clue ${c.invalid?'x':''}"><b>${esc(c.text)}</b><i>${esc(c.name)}</i></div>`).join('')+'</div>';
+}
+function homeHTML(){
+  const pre=new URLSearchParams(location.search).get('room')||'';
+  return`<h1>딱 <span>한</span> 단어</h1><p class="soft">한 단어 힌트로 정답을 맞히는 협동 게임 · 3명 이상</p>
+  <div class="box"><p class="d">내 이름</p><input id="in-name" maxlength="10" placeholder="닉네임" value="${esc(myName)}" autocomplete="off"></div>
+  <div class="box"><p class="d">방에 들어가기</p><input id="in-code" inputmode="numeric" maxlength="4" placeholder="방 코드 4자리" value="${esc(pre)}" autocomplete="off">
+  <button data-act="join">참가하기</button></div>
+  <button class="alt" data-act="create">새 방 만들기</button>
+  <button class="txt" data-act="solo" style="width:100%">혼자 연습해 보기 (로봇 3명과)</button>`;
+}
+function topHTML(){
+  if(!V)return'';
+  const chips=V.players.map(p=>`<span class="chip ${p.id===V.guesserId?'g':''} ${p.online?'':'off'} ${p.done?'done':''}">${p.id===V.guesserId?'🎯 ':''}${esc(p.name)}${p.done?' ✓':''}${p.id===V.hostId?' ★':''}</span>`).join('');
+  return`<div class="bar"><span class="pill">방 ${esc(V.code)}</span>${V.phase!=='lobby'?`<span class="pill">점수 ${V.score}</span><span class="pill">남은 카드 ${V.deckLeft}</span>`:''}<span class="sp"></span><span class="dot ${linkOK?'':'bad'}"></span></div>
+  ${linkOK?'':'<p class="soft">연결 중… 잠시만 기다려 주세요</p>'}<div class="chips">${chips}</div>`;
+}
+function mainHTML(){
+  if(!V)return role?'<p class="big">📡</p><h2 class="center">방에 연결하는 중…</h2><p class="center"><button class="txt" data-act="leave">취소</button></p>':homeHTML();
+  const host=V.me===V.hostId,isG=V.me===V.guesserId,G=V.guesserId?pname(V.guesserId):'';
+  const foot=`<p class="center">${host&&V.phase!=='lobby'&&V.phase!=='end'&&V.phase!=='result'?'<button class="txt" data-act="skip">이번 차례 건너뛰기</button>':''}<button class="txt" data-act="leave">${host?'방 닫기':'나가기'}</button></p>`;
+  let h='';
+  switch(V.phase){
+  case'lobby':{
+    const on=V.players.filter(p=>p.online).length;
+    h=V.solo?`<div class="box center"><p class="d" style="font-size:24px">연습 모드</p><p class="soft">로봇들이 아무 단어나 힌트로 내고, 맞히는 차례엔 적당히 찍어요. 화면 흐름을 확인하는 용도예요.</p></div>`
+    :`<div class="box center"><p class="soft">방 코드</p><div class="code">${esc(V.code)}</div><button class="alt" data-act="share">초대 링크 보내기</button></div>
+    <h2>모인 사람 ${V.players.length}명</h2>`;
+    if(host){
+      const offs=V.players.filter(p=>!p.online);
+      h+=offs.map(p=>`<button class="txt" data-act="kick" data-pid="${esc(p.id)}">${esc(p.name)} 내보내기</button>`).join('');
+      h+=`<button data-act="start" ${on<V.minP?'disabled':''}>${on<V.minP?`${V.minP}명부터 시작할 수 있어요`:'게임 시작'}</button>`;
+    }else h+='<p class="soft">방장이 시작하기를 기다리는 중…</p>';
+    break}
+  case'pick':
+    if(isG)h=`<h2>내가 맞힐 차례!<br>번호를 하나 골라요</h2><p class="soft">카드에 단어 5개가 숨어 있어요. 어떤 단어인지는 나만 몰라요.</p><div class="nums">${[0,1,2,3,4].map(i=>`<button data-act="pick" data-i="${i}">${i+1}</button>`).join('')}</div>`;
+    else h=`<h2>${G} 님이 번호를 고르는 중</h2><div class="box"><ol class="card">${V.card.map(w=>`<li>${esc(w)}</li>`).join('')}</ol></div><p class="soft">${G} 님에게 화면을 보여주면 안 돼요!</p>`;
+    break;
+  case'clue':
+    if(isG)h=`<p class="big">✍️</p><h2 class="center">친구들이 힌트를 쓰는 중</h2><p class="soft center">${V.pick+1}번 단어를 골랐어요. 힌트 ${V.nClues}개 도착</p>`;
+    else{
+      h=`<div class="word"><small>${G} 님이 맞힐 단어</small>${esc(V.word)}</div>`;
+      if(V.myClue&&!ui.editing)h+=`<div class="box center"><p class="soft">내 힌트</p><p class="d" style="font-size:32px;margin:0">${esc(V.myClue)}</p><button class="txt" data-act="edit">고치기</button></div><p class="soft center">다른 사람을 기다리는 중…</p>`;
+      else h+=`<p class="d">힌트를 딱 한 단어로!</p><input id="in-clue" maxlength="15" placeholder="띄어쓰기 없이 한 단어" autocomplete="off" value="${ui.editing&&V.myClue?esc(V.myClue):''}"><button data-act="clue">힌트 내기</button>
+      <p class="soft">다른 사람과 같은 힌트를 쓰면 둘 다 취소돼요.</p>`;
+      h+=`<p class="center"><button class="txt" data-act="repick">모르는 단어예요 (번호 다시 고르기)</button></p>`;
+      if(host&&V.nClues>0)h+=`<button class="alt" data-act="close">지금 힌트 마감하기</button>`;
+    }
+    break;
+  case'review':
+    if(isG)h=`<p class="big">🙈</p><h2 class="center">힌트를 정리하는 중</h2><p class="soft center">겹친 힌트를 걸러내고 있어요</p>`;
+    else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><h2>힌트 확인</h2><p class="soft">겹친 힌트는 자동으로 취소됐어요. 사실상 같은 말이거나 규칙에 어긋난 힌트는 눌러서 취소하세요.</p>${clueTiles(V.clues,true)}<button data-act="reveal">${G} 님에게 공개</button>`;
+    break;
+  case'guess':
+    if(isG)h=`<h2>힌트가 도착했어요!</h2>${clueTiles(V.clues)}${V.cancelled?`<p class="soft center">취소된 힌트 ${V.cancelled}개</p>`:''}
+      <input id="in-guess" maxlength="20" placeholder="정답은?" autocomplete="off"><div class="row"><button class="alt" data-act="pass">패스</button><button data-act="guess">정답!</button></div>
+      <p class="soft">기회는 한 번. 틀리면 카드를 한 장 더 잃고, 패스하면 이 카드만 잃어요.</p>`;
+    else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><h2>${G} 님이 고민 중…</h2>${clueTiles(V.clues)}`;
+    break;
+  case'judge':
+    if(isG)h=`<p class="big">🤔</p><h2 class="center">"${esc(V.guess)}"</h2><p class="soft center">친구들이 판정하는 중…</p>`;
+    else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><div class="box center"><p class="soft">${G} 님의 답</p><p class="d" style="font-size:36px;margin:0">${esc(V.guess)}</p></div><div class="row"><button data-act="judge" data-ok="0">오답</button><button class="ok" data-act="judge" data-ok="1">정답 인정</button></div>`;
+    break;
+  case'result':{
+    const t={correct:'정답! +1점',wrong:'아쉽게 오답',pass:'패스'}[V.outcome];
+    h=`<div class="banner ${V.outcome}">${t}</div><div class="word"><small>${G} 님의 단어</small>${esc(V.word)}</div>
+    ${V.guess?`<p class="center">${G} 님의 답: <b>${esc(V.guess)}</b></p>`:''}${clueTiles(V.clues)}
+    <button data-act="next">${V.deckLeft>0?'다음 라운드':'최종 결과 보기'}</button>`;
+    break}
+  case'end':{
+    const s=V.score,msg=s>=13?'완벽해요! 전설의 팀 🏆':s>=11?'대단해요! 거의 텔레파시 ✨':s>=9?'훌륭해요! 호흡이 척척':s>=7?'꽤 잘했어요 👍':s>=4?'나쁘지 않아요. 한 판 더?':'서로를 좀 더 알아가야겠네요 😂';
+    h=`<div class="score">${s}<small> / ${V.total}</small></div><h2 class="center">${msg}</h2>${host?(V.players.filter(p=>p.online).length<V.minP?'<button disabled>친구들 접속을 기다리는 중…</button>':'<button data-act="start">한 판 더!</button>'):'<p class="soft center">방장이 새 게임을 시작할 수 있어요</p>'}`;
+    break}
+  }
+  return h+foot;
+}
+let lastTop='',lastMain='';
+function render(){
+  if(V){const k=V.phase+V.round;if(k!==ui.key){ui.key=k;ui.editing=false}}
+  const t=topHTML(),m=mainHTML();
+  if(t!==lastTop){document.getElementById('top').innerHTML=t;lastTop=t}
+  if(m!==lastMain){
+    const a=document.activeElement,keep=a&&a.id&&a.tagName==='INPUT'?{id:a.id,s:a.selectionStart}:null,vals={};
+    document.querySelectorAll('#main input[id]').forEach(i=>vals[i.id]=i.value);
+    document.getElementById('main').innerHTML=m;lastMain=m;
+    for(const id in vals){const el=document.getElementById(id);if(el)el.value=vals[id]}
+    if(keep){const el=document.getElementById(keep.id);if(el){el.focus();try{el.setSelectionRange(keep.s,keep.s)}catch(e){}}}
+  }
+}
+function readName(){
+  const el=document.getElementById('in-name');myName=(el?el.value:myName).trim().slice(0,10);
+  if(!myName){toast('이름을 먼저 적어 주세요');return false}
+  store.set('ddak-name',myName);return true;
+}
+function doAct(a,d){
+  wake();
+  switch(a){
+    case'create':if(readName())createRoom();break;
+    case'solo':if(readName())soloRoom();break;
+    case'join':{if(!readName())break;const c=document.getElementById('in-code').value.trim();if(!/^\d{4}$/.test(c)){toast('방 코드 4자리를 적어 주세요');break}joinRoom(c);break}
+    case'leave':leave();break;
+    case'share':{
+      const url=location.origin+location.pathname+'?room='+V.code+(LOCAL?'&local':'');
+      if(navigator.share)navigator.share({title:'딱 한 단어',text:'방 코드 '+V.code,url}).catch(()=>{});
+      else if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>toast('링크를 복사했어요'),()=>toast(url));
+      else toast(url);break}
+    case'edit':ui.editing=true;lastMain='';render();{const el=document.getElementById('in-clue');if(el)el.focus()}break;
+    case'clue':{
+      const t=document.getElementById('in-clue').value.trim();
+      if(!t){toast('힌트를 적어 주세요');break}
+      if(/\s/.test(t)){toast('띄어쓰기 없이 한 단어만!');break}
+      if(norm(t)===norm(V.word)){toast('정답 단어는 그대로 쓸 수 없어요');break}
+      ui.editing=false;send({t:'act',a:'clue',text:t});break}
+    case'guess':{const t=document.getElementById('in-guess').value.trim();if(!t){toast('답을 적어 주세요');break}send({t:'act',a:'guess',text:t});break}
+    case'pick':send({t:'act',a:'pick',i:+d.i});break;
+    case'toggle':case'kick':send({t:'act',a,pid:d.pid});break;
+    case'judge':send({t:'act',a,ok:d.ok==='1'});break;
+    default:send({t:'act',a});
+  }
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)doAct(b.dataset.act,b.dataset)});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+  const id=e.target.id;
+  if(id==='in-clue')doAct('clue',{});else if(id==='in-guess')doAct('guess',{});else if(id==='in-code')doAct('join',{});
+});
+
+/* 새로고침·재접속 시 이어하기 */
+(function boot(){
+  const s=store.get('ddak-session');
+  if(s&&myName){
+    if(s.role==='host'){const st=store.get('ddak-state');
+      if(st&&st.code===s.code){S=st;role='host';S.players.forEach(p=>p.online=p.id===PID);hostTries=1;V=viewFor(S,PID);startHost();return}}
+    else if(s.role==='client'){joinRoom(s.code);return}
+  }
+  render();
+})();
+</script>
+</body>
+</html>
