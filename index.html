@@ -56,10 +56,18 @@ button.clue{color:var(--ink);font-family:inherit;margin:0;width:auto}
 .big{font-size:60px;text-align:center;margin:26px 0 0}
 .center{text-align:center}
 .banner{font-family:"Jua";font-size:34px;text-align:center;padding:14px;border-radius:18px;border:2.5px solid var(--line);color:#fff;box-shadow:4px 4px 0 var(--line);margin:12px 0}
-.banner.correct{background:var(--ok)}.banner.wrong{background:var(--hot)}.banner.pass{background:#8a8676}
+.banner.correct{background:var(--ok)}.banner.wrong{background:var(--hot)}.banner.giveup,.banner.skip{background:#8a8676}
 .score{font-family:"Jua";font-size:96px;text-align:center;line-height:1;margin:20px 0 0}.score small{font-size:34px;color:var(--soft)}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
+ol.hist{list-style:none;margin:0;padding:0}
+ol.hist li{display:flex;gap:8px;align-items:center;padding:8px 2px;border-bottom:2px dashed #d9cfb8;font-size:16px}
+ol.hist li:last-child{border:0}
+ol.hist b{font-family:"Jua";font-weight:400;font-size:19px}
+ol.hist .sp{flex:1}
+.tag{font-size:13px;padding:2px 9px;border-radius:999px;border:2px solid var(--line);background:#e9e2d2;white-space:nowrap}
+.tag.correct{background:#d5f3e3}.tag.wrong{background:#ffd9d1}
+.note{background:var(--sky);border:2.5px dashed var(--line);border-radius:14px;padding:14px;text-align:center;font-family:"Jua";font-size:20px;margin:12px 0}
 .code{font-family:"Jua";font-size:58px;letter-spacing:.14em;text-align:center;line-height:1.1}
 </style>
 </head>
@@ -72,7 +80,7 @@ const WORDS=`사과 바나나 수박 딸기 김치 라면 떡볶이 치킨 피�
 /*LOGIC-START*/
 const TOTAL=13, MINP=3;
 const norm=s=>String(s==null?'':s).trim().toLowerCase().replace(/\s+/g,'');
-function newState(code,hostId){return{code,hostId,phase:'lobby',players:[],score:0,deckLeft:TOTAL,round:0,gi:-1,card:null,pick:null,word:null,clues:{},guess:null,outcome:null,used:[]}}
+function newState(code,hostId){return{code,hostId,phase:'lobby',players:[],score:0,deckLeft:TOTAL,round:0,gi:-1,card:null,pick:null,word:null,clues:{},clues2:{},hintRound:1,guess:null,outcome:null,used:[],history:[]}}
 function drawCard(S){
   let pool=WORDS.filter(w=>!S.used.includes(w));
   if(pool.length<5){S.used=[];pool=WORDS.slice()}
@@ -81,27 +89,37 @@ function drawCard(S){
 }
 const guesser=S=>S.players[S.gi];
 const givers=S=>S.players.filter((p,i)=>i!==S.gi);
+/* 지금 모으는 중인 힌트 묶음: 1차(clues) 또는 추가 힌트(clues2) */
+const curClues=S=>S.hintRound===2?S.clues2:S.clues;
 function startRound(S){
   const n=S.players.length;
   for(let i=1;i<=n;i++){const k=((S.gi+i)%n+n)%n;if(S.players[k].online){S.gi=k;break}}
-  S.round++;S.card=drawCard(S);S.pick=null;S.word=null;S.clues={};S.guess=null;S.outcome=null;S.phase='pick';
+  S.round++;S.card=drawCard(S);S.pick=null;S.word=null;S.clues={};S.clues2={};S.hintRound=1;S.guess=null;S.outcome=null;S.phase='pick';
 }
 function toReview(S){
-  const cnt={};for(const k in S.clues){const n=norm(S.clues[k].text);cnt[n]=(cnt[n]||0)+1}
-  for(const k in S.clues){const n=norm(S.clues[k].text);S.clues[k].invalid=cnt[n]>1||n===norm(S.word)}
+  const cur=curClues(S),cnt={};
+  for(const k in cur){const n=norm(cur[k].text);cnt[n]=(cnt[n]||0)+1}
+  // 추가 힌트는 1차 때 이미 나온 힌트(취소된 것 포함)와 같아도 취소
+  const old=S.hintRound===2?Object.keys(S.clues).map(k=>norm(S.clues[k].text)):[];
+  for(const k in cur){const n=norm(cur[k].text);cur[k].invalid=cnt[n]>1||n===norm(S.word)||old.includes(n)}
   S.phase='review';
 }
 function checkCluesDone(S){
   if(S.phase!=='clue')return;
-  const g=givers(S).filter(p=>p.online);
-  if(g.length&&g.every(p=>S.clues[p.id]))toReview(S);
+  const g=givers(S).filter(p=>p.online),cur=curClues(S);
+  if(g.length&&g.every(p=>cur[p.id]))toReview(S);
 }
 function finish(S,o){
   S.outcome=o;
   if(o==='correct'){S.score++;S.deckLeft--}
-  else if(o==='pass'){S.deckLeft--}
-  else if(S.deckLeft>=2){S.deckLeft-=2}
-  else{S.deckLeft=0;if(S.score>0)S.score--}
+  else if(o==='giveup'){S.deckLeft--}
+  else if(o==='wrong'){
+    if(S.deckLeft>=2){S.deckLeft-=2}
+    else{S.deckLeft=0;if(S.score>0)S.score--}
+  }
+  // 'skip'(방장이 건너뜀)은 카드·점수 변화 없음
+  const g=guesser(S);
+  S.history.push({round:S.round,guesser:g?g.name:'?',word:S.word,guess:S.guess,outcome:o});
   S.phase='result';
 }
 function act(S,pid,m){
@@ -112,7 +130,7 @@ function act(S,pid,m){
   switch(m.a){
     case'start':
       if(!isHost||inGame||S.players.filter(p=>p.online).length<MINP)return;
-      S.score=0;S.deckLeft=TOTAL;S.round=0;S.gi=Math.floor(Math.random()*S.players.length)-1;startRound(S);break;
+      S.score=0;S.deckLeft=TOTAL;S.round=0;S.history=[];S.gi=Math.floor(Math.random()*S.players.length)-1;startRound(S);break;
     case'kick':
       if(!isHost||S.phase!=='lobby'||m.pid===S.hostId)return;
       S.players=S.players.filter(p=>p.id!==m.pid);break;
@@ -120,19 +138,20 @@ function act(S,pid,m){
       if(S.phase!=='pick'||!isG||!(m.i>=0&&m.i<5))return;
       S.pick=m.i|0;S.word=S.card[S.pick];S.phase='clue';break;
     case'repick':
-      if(S.phase!=='clue'||!isGiver)return;
+      if(S.phase!=='clue'||!isGiver||S.hintRound!==1)return;
       S.pick=null;S.word=null;S.clues={};S.phase='pick';break;
     case'clue':{
       if(S.phase!=='clue'||!isGiver)return;
       const t=String(m.text||'').trim().slice(0,15);
       if(!t||/\s/.test(t))return;
-      S.clues[pid]={text:t,invalid:false};checkCluesDone(S);break}
+      curClues(S)[pid]={text:t,invalid:false};checkCluesDone(S);break}
     case'close':
-      if(S.phase!=='clue'||!isHost||!Object.keys(S.clues).length)return;
+      if(S.phase!=='clue'||!isHost||!Object.keys(curClues(S)).length)return;
       toReview(S);break;
-    case'toggle':
-      if(S.phase!=='review'||!isGiver||!S.clues[m.pid])return;
-      S.clues[m.pid].invalid=!S.clues[m.pid].invalid;break;
+    case'toggle':{
+      const cur=curClues(S);
+      if(S.phase!=='review'||!isGiver||!cur[m.pid])return;
+      cur[m.pid].invalid=!cur[m.pid].invalid;break}
     case'reveal':
       if(S.phase!=='review'||!isGiver)return;
       S.phase='guess';break;
@@ -140,18 +159,23 @@ function act(S,pid,m){
       if(S.phase!=='guess'||!isG)return;
       const t=String(m.text||'').trim().slice(0,20);if(!t)return;
       S.guess=t;if(norm(t)===norm(S.word))finish(S,'correct');else S.phase='judge';break}
-    case'pass':
+    case'giveup':
       if(S.phase!=='guess'||!isG)return;
-      finish(S,'pass');break;
+      finish(S,'giveup');break;
+    case'more':
+      // 추가 힌트 요청: 한 차례에 딱 1번
+      if(S.phase!=='guess'||!isG||S.hintRound!==1)return;
+      S.hintRound=2;S.clues2={};S.phase='clue';break;
     case'judge':
       if(S.phase!=='judge'||!isGiver)return;
       finish(S,m.ok?'correct':'wrong');break;
     case'next':
-      if(S.phase!=='result')return;
+      // 결과 화면은 방장이 넘길 때까지 그대로 유지
+      if(S.phase!=='result'||!isHost)return;
       if(S.deckLeft<=0)S.phase='end';else startRound(S);break;
     case'skip':
       if(!isHost||!inGame||S.phase==='result')return;
-      startRound(S);break;
+      finish(S,'skip');break;
     default:return;
   }
   return true;
@@ -161,17 +185,25 @@ function viewFor(S,pid){
   const g=inGame?guesser(S):null, isG=!!g&&g.id===pid;
   const open=S.phase==='result'||S.phase==='end';
   const name=id=>(S.players.find(p=>p.id===id)||{}).name||'?';
+  const mk=(o,extra)=>Object.keys(o).map(k=>({pid:k,name:name(k),text:o[k].text,invalid:o[k].invalid,extra}));
+  const c1=mk(S.clues,false),c2=mk(S.clues2,true),all=c1.concat(c2),cur=curClues(S);
   let clues=[],cancelled=0;
-  const all=Object.keys(S.clues).map(k=>({pid:k,name:name(k),text:S.clues[k].text,invalid:S.clues[k].invalid}));
   if(open)clues=all;
-  else if(isG){if(S.phase==='guess'||S.phase==='judge'){clues=all.filter(c=>!c.invalid);cancelled=all.length-clues.length}}
-  else if(S.phase!=='clue')clues=all;
+  else if(isG){
+    // 맞히는 사람: 공개된 뒤의 유효 힌트만. 추가 힌트를 모으는 동안엔 1차 힌트만.
+    const vis=(S.phase==='guess'||S.phase==='judge')?all:(S.hintRound===2?c1:[]);
+    clues=vis.filter(c=>!c.invalid);cancelled=vis.length-clues.length;
+  }
+  else if(S.phase==='clue')clues=S.hintRound===2?c1:[];
+  else clues=all;
+  const allSame=all.length>1&&all.every(c=>norm(c.text)===norm(all[0].text));
   return{code:S.code,phase:S.phase,me:pid,hostId:S.hostId,total:TOTAL,minP:MINP,
-    players:S.players.map(p=>({id:p.id,name:p.name,online:p.online,done:S.phase==='clue'&&!!S.clues[p.id]})),
+    players:S.players.map(p=>({id:p.id,name:p.name,online:p.online,done:S.phase==='clue'&&!!cur[p.id]})),
     guesserId:g?g.id:null,score:S.score,deckLeft:S.deckLeft,round:S.round,
     card:(isG&&!open)?null:S.card,pick:S.pick,word:(isG&&!open)?null:S.word,
-    clues,cancelled,myClue:S.clues[pid]?S.clues[pid].text:null,nClues:all.length,
-    guess:S.guess,outcome:S.outcome,solo:!!S.solo};
+    clues,cancelled,allSame,hintRound:S.hintRound,canMore:S.hintRound===1,
+    myClue:cur[pid]?cur[pid].text:null,nClues:Object.keys(cur).length,
+    guess:S.guess,outcome:S.outcome,history:S.history,solo:!!S.solo};
 }
 /*LOGIC-END*/
 
@@ -182,43 +214,65 @@ const store={get(k){try{return JSON.parse(stg.getItem(k))}catch(e){return null}}
 let PID=store.get('ddak-pid');if(!PID){PID=Math.random().toString(36).slice(2,10);store.set('ddak-pid',PID)}
 
 /* ---------- 통신 ---------- */
-const PREFIX='ddak-handaneo-v1-';
+const PREFIX='ddak-handaneo-v2-';
+/* 통신사 데이터(LTE/5G)·회사·학교 와이파이에서는 기기끼리 직접 연결이 막혀 TURN(중계) 서버가 꼭 필요합니다.
+   PeerJS 기본 TURN은 무료 공용이라 자주 먹통이 됩니다. 직접 발급받은 TURN 서버가 있으면 아래에 넣으세요.
+   예) {urls:'turn:내서버:3478',username:'아이디',credential:'비밀번호'} */
+const MY_TURN=[];
+const PEER_OPT={debug:0,config:{iceServers:[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'},
+  ...MY_TURN],sdpSemantics:'unified-plan'}};
 function PeerHost(code,h){
-  const conns={};let n=0,dead=false;
-  const peer=new Peer(PREFIX+code,{debug:0});
+  const conns={};let n=0,dead=false,rt=null;
+  const peer=new Peer(PREFIX+code,PEER_OPT);
+  const again=()=>{
+    if(dead)return;
+    if(peer.destroyed){h.onDead();return}
+    if(peer.disconnected)try{peer.reconnect()}catch(e){}
+  };
   peer.on('open',()=>h.onOpen());
   peer.on('connection',c=>{const cid='c'+(++n);conns[cid]=c;
     c.on('data',d=>h.onMsg(cid,d));
     const bye=()=>{if(conns[cid]){delete conns[cid];h.onClose(cid)}};c.on('close',bye);c.on('error',bye)});
-  peer.on('disconnected',()=>{if(!dead)setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
+  // 중계 서버와 끊기면 기존 참가자는 유지되지만 새 참가자는 방을 못 찾는다 → 화면에 표시하고 계속 재접속
+  peer.on('disconnected',()=>{if(dead)return;h.onDown();clearTimeout(rt);rt=setTimeout(again,1500)});
+  peer.on('close',()=>{if(!dead)h.onDead()});
   peer.on('error',e=>{if(!dead)h.onError(e.type)});
-  return{send(cid,m){const c=conns[cid];if(c&&c.open)try{c.send(m)}catch(e){}},close(){dead=true;try{peer.destroy()}catch(e){}}};
+  return{send(cid,m){const c=conns[cid];if(c&&c.open)try{c.send(m)}catch(e){}},poke:again,close(){dead=true;clearTimeout(rt);try{peer.destroy()}catch(e){}}};
 }
 function PeerClient(code,h){
-  let conn,dead=false;
-  const peer=new Peer(undefined,{debug:0});
-  peer.on('open',()=>{conn=peer.connect(PREFIX+code,{reliable:true});
-    conn.on('open',()=>{if(!dead)h.onOpen()});conn.on('data',d=>{if(!dead)h.onMsg(d)});
-    const bye=()=>{if(!dead)h.onClose()};conn.on('close',bye);conn.on('error',bye)});
-  peer.on('error',e=>{if(!dead)h.onError(e.type)});
-  return{send(m){if(conn&&conn.open)try{conn.send(m)}catch(e){}},close(){dead=true;try{peer.destroy()}catch(e){}}};
+  let conn,dead=false,t=null,got=false;
+  const peer=new Peer(undefined,PEER_OPT);
+  const fail=type=>{if(dead)return;clearTimeout(t);h.onError(type)};
+  h.onStage('sig');
+  t=setTimeout(()=>fail('sig-timeout'),9000);            // 1단계: 중계 서버 접속
+  peer.on('open',()=>{if(dead)return;clearTimeout(t);h.onStage('p2p');
+    conn=peer.connect(PREFIX+code,{reliable:true});
+    t=setTimeout(()=>fail('p2p-timeout'),12000);          // 2단계: 방장 기기와 직접 연결 + 첫 응답
+    conn.on('open',()=>{if(!dead)h.onOpen()});
+    conn.on('data',d=>{if(dead)return;if(!got){got=true;clearTimeout(t)}h.onMsg(d)});
+    const bye=()=>{if(!dead){clearTimeout(t);h.onClose()}};conn.on('close',bye);conn.on('error',bye)});
+  peer.on('error',e=>fail(e.type));
+  return{send(m){if(conn&&conn.open)try{conn.send(m)}catch(e){}},close(){dead=true;clearTimeout(t);try{peer.destroy()}catch(e){}}};
 }
 function LocalHost(code,h){
   const ch=new BroadcastChannel('ddak-'+code);
   ch.onmessage=e=>{if(e.data.to==='host')h.onMsg(e.data.from,e.data.d)};
   setTimeout(()=>h.onOpen(),0);
-  return{send(cid,m){ch.postMessage({to:cid,d:m})},close(){ch.close()}};
+  return{send(cid,m){ch.postMessage({to:cid,d:m})},poke(){},close(){ch.close()}};
 }
 function LocalClient(code,h){
   const ch=new BroadcastChannel('ddak-'+code),cid='c'+Math.random().toString(36).slice(2,8);
   ch.onmessage=e=>{if(e.data.to===cid)h.onMsg(e.data.d)};
-  setTimeout(()=>h.onOpen(),0);
+  h.onStage('p2p');setTimeout(()=>h.onOpen(),0);
   return{send(m){ch.postMessage({to:'host',from:cid,d:m})},close(){ch.close()}};
 }
 
 /* ---------- 앱 상태 ---------- */
 let role=null,net=null,S=null,V=null,linkOK=false,everJoined=false;
-let myName=(store.get('ddak-name')||''),ui={editing:false,key:''};
+let myName=(store.get('ddak-name')||''),ui={editing:false,sure:false,key:''};
+let stage='',lastErr='',fails=0;
 const cidOf={},pidOf={},seen={};
 let lastHeard=0,retryT=null,hostTries=0;
 
@@ -232,10 +286,10 @@ function createRoom(){
   role='host';store.set('ddak-session',{role,code});startHost();
 }
 function startHost(){
-  linkOK=false;
+  linkOK=false;if(role!=='host'||!S)return;
   const mk=LOCAL?LocalHost:PeerHost;
   net=mk(S.code,{
-    onOpen(){linkOK=true;hostTries=0;broadcast()},
+    onOpen(){linkOK=true;hostTries=0;lastErr='';broadcast()},
     onMsg(cid,m){
       if(!m||typeof m!=='object')return;
       if(m.t==='join'){
@@ -255,8 +309,10 @@ function startHost(){
         net.close();
         if(S.phase==='lobby'&&S.players.length===1&&hostTries===0){createRoom();return}
         if(++hostTries<8)setTimeout(startHost,3000);else toast('방을 다시 열지 못했어요. 새로 만들어 주세요.');
-      }else if(type==='network'||type==='server-error'||type==='socket-error'){linkOK=false;render()}
-    }
+      }else if(type==='network'||type==='server-error'||type==='socket-error'||type==='socket-closed'){lastErr=type;linkOK=false;render()}
+    },
+    onDown(){linkOK=false;render()},
+    onDead(){linkOK=false;render();try{net.close()}catch(e){}setTimeout(()=>{if(role==='host'&&S&&!S.solo)startHost()},2000)}
   });
   render();
 }
@@ -276,7 +332,7 @@ function soloRoom(){
   S=newState('연습',PID);S.solo=true;
   S.players.push({id:PID,name:myName,online:true});
   ['로봇A','로봇B','로봇C'].forEach((n,i)=>S.players.push({id:'bot'+i,name:n,online:true,bot:true}));
-  role='host';net={send(){},close(){}};linkOK=true;broadcast();
+  role='host';net={send(){},poke(){},close(){}};linkOK=true;broadcast();
 }
 function botStep(){
   if(!S||!S.solo||S.phase==='lobby'||S.phase==='end'||S.phase==='result')return;
@@ -284,7 +340,7 @@ function botStep(){
   let ok=false;
   if(S.phase==='pick'&&g.bot)ok=act(S,g.id,{a:'pick',i:Math.floor(Math.random()*5)});
   else if(S.phase==='clue'){
-    const b=bots.find(p=>!S.clues[p.id]),prev=Object.values(S.clues).map(c=>c.text);
+    const cur=curClues(S),b=bots.find(p=>!cur[p.id]),prev=Object.values(cur).map(c=>c.text);
     if(b)ok=act(S,b.id,{a:'clue',text:prev.length&&Math.random()<.3?prev[0]:rw()});
   }
   else if(S.phase==='review'&&!g.bot&&bots.length)ok=act(S,bots[0].id,{a:'reveal'});
@@ -294,7 +350,7 @@ function botStep(){
 }
 setInterval(()=>{
   if(role==='host'&&S&&!S.solo){const now=Date.now();for(const p of S.players)if(p.id!==PID&&p.online&&now-(seen[p.id]||0)>14000)setOffline(p.id)}
-  if(role==='client'){send({t:'ping'});if(Date.now()-lastHeard>12000)reconnect()}
+  if(role==='client'){send({t:'ping'});if(linkOK&&Date.now()-lastHeard>12000){lastErr='host-silent';fails++;linkOK=false;reconnect()}}
 },4000);
 
 /* 참가자 */
@@ -304,20 +360,22 @@ function joinRoom(code){
   const mk=LOCAL?LocalClient:PeerClient;
   if(net)net.close();
   net=mk(code,{
+    onStage(st){stage=st;render()},
     onOpen(){net.send({t:'join',pid:PID,name:myName})},
     onMsg(m){lastHeard=Date.now();
-      if(m.t==='view'){V=m.v;linkOK=true;everJoined=true;render()}
+      if(m.t==='view'){V=m.v;linkOK=true;everJoined=true;fails=0;lastErr='';render()}
       else if(m.t==='rejoin')net.send({t:'join',pid:PID,name:myName})},
-    onClose(){linkOK=false;render();clearTimeout(retryT);retryT=setTimeout(reconnect,2000)},
+    onClose(){lastErr=linkOK?'conn-closed':'p2p-failed';fails++;linkOK=false;render();clearTimeout(retryT);retryT=setTimeout(reconnect,2000)},
     onError(type){
       if(type==='peer-unavailable'&&!everJoined&&!V){leave(true);toast('방을 찾을 수 없어요. 코드를 확인해 주세요.');return}
-      linkOK=false;render();clearTimeout(retryT);retryT=setTimeout(reconnect,2500);
+      lastErr=type;fails++;linkOK=false;render();clearTimeout(retryT);retryT=setTimeout(reconnect,2500);
     }
   });
   render();
 }
 function reconnect(){if(role!=='client')return;const s=store.get('ddak-session');if(s)joinRoom(s.code)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();if(role==='client'&&!linkOK)reconnect()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();if(role==='client'&&!linkOK)reconnect();if(role==='host'&&!linkOK&&net&&net.poke)net.poke()}});
+window.addEventListener('online',()=>{if(role==='client'&&!linkOK)reconnect();if(role==='host'&&!linkOK&&net&&net.poke)net.poke()});
 
 function send(m){
   if(role==='host'){if(m.t==='act'&&act(S,PID,m))broadcast()}
@@ -325,7 +383,7 @@ function send(m){
 }
 function leave(silent){
   store.del('ddak-session');store.del('ddak-state');
-  if(net)net.close();net=null;role=null;S=null;V=null;everJoined=false;clearTimeout(retryT);clearTimeout(botT);
+  if(net)net.close();net=null;role=null;S=null;V=null;everJoined=false;stage='';lastErr='';fails=0;clearTimeout(retryT);clearTimeout(botT);
   if(!silent)history.replaceState(null,'',location.pathname+(LOCAL?'?local':''));
   render();
 }
@@ -333,11 +391,32 @@ function leave(silent){
 /* ---------- 화면 ---------- */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pname=id=>{const p=V.players.find(p=>p.id===id);return p?esc(p.name):'?'};
-function clueTiles(list,tap){
-  if(!list.length)return'<p class="soft center">남은 힌트가 없어요…</p>';
-  return'<div class="clues">'+list.map(c=>tap
-    ?`<button class="clue ${c.invalid?'x':''}" data-act="toggle" data-pid="${esc(c.pid)}"><b>${esc(c.text)}</b><i>${esc(c.name)}${c.invalid?' · 취소됨':''}</i></button>`
-    :`<div class="clue ${c.invalid?'x':''}"><b>${esc(c.text)}</b><i>${esc(c.name)}</i></div>`).join('')+'</div>';
+function clueTiles(list,tap,empty){
+  if(!list.length)return empty||'<p class="soft center">남은 힌트가 없어요…</p>';
+  const cur=c=>!!c.extra===(V.hintRound===2); // 지금 확인 중인 묶음만 눌러서 취소 가능
+  return'<div class="clues">'+list.map(c=>{
+    const sub=esc(c.name)+(c.extra?' · 추가':'')+(c.invalid?' · 취소됨':'');
+    return tap&&cur(c)
+    ?`<button class="clue ${c.invalid?'x':''}" data-act="toggle" data-pid="${esc(c.pid)}"><b>${esc(c.text)}</b><i>${sub}</i></button>`
+    :`<div class="clue ${c.invalid?'x':''}"><b>${esc(c.text)}</b><i>${sub}</i></div>`}).join('')+'</div>';
+}
+const SAME='<div class="note">키워드가 모두 동일하여 없습니다</div>';
+const noClue=()=>V.allSame?SAME:'<div class="note">힌트가 모두 취소되어 남은 힌트가 없습니다</div>';
+/* 연결이 안 될 때 어디서 막혔는지 알려주기 */
+function netHTML(){
+  if(linkOK)return'';
+  if(role==='host')return`<p class="soft">중계 서버에 연결하는 중… 연결되기 전에는 친구들이 방을 찾을 수 없어요.${lastErr?` <span style="opacity:.7">(${esc(lastErr)})</span>`:''}</p>`;
+  let msg=stage==='sig'?'1/2 중계 서버에 접속하는 중…':'2/2 방장 기기와 연결하는 중…';
+  if(fails>0){
+    const e=lastErr;
+    if(e==='sig-timeout'||e==='network'||e==='server-error'||e==='socket-error'||e==='socket-closed')msg='중계 서버(PeerJS)에 접속하지 못했어요. 인터넷 연결을 확인해 주세요. 계속 시도 중…';
+    else if(e==='peer-unavailable')msg='방장을 찾을 수 없어요. 방장 휴대폰 화면이 켜져 있고 게임 화면이 열려 있는지 확인해 주세요. 계속 시도 중…';
+    else if(e==='host-silent'||e==='conn-closed')msg='방장과 연결이 끊겼어요. 방장 화면이 꺼졌을 수 있어요. 다시 연결하는 중…';
+    else if(e==='browser-incompatible')msg='이 브라우저는 지원되지 않아요. 크롬이나 사파리로 열어 주세요.';
+    else msg='방은 찾았지만 기기끼리 직접 연결이 안 돼요. 방장과 같은 와이파이에 접속하거나, 와이파이↔데이터를 바꿔 보세요. 계속 시도 중…';
+    msg+=` <span style="opacity:.7">(${esc(e)} · ${fails}회)</span>`;
+  }
+  return`<p class="soft">${msg}</p>`;
 }
 function homeHTML(){
   const pre=new URLSearchParams(location.search).get('room')||'';
@@ -352,10 +431,10 @@ function topHTML(){
   if(!V)return'';
   const chips=V.players.map(p=>`<span class="chip ${p.id===V.guesserId?'g':''} ${p.online?'':'off'} ${p.done?'done':''}">${p.id===V.guesserId?'🎯 ':''}${esc(p.name)}${p.done?' ✓':''}${p.id===V.hostId?' ★':''}</span>`).join('');
   return`<div class="bar"><span class="pill">방 ${esc(V.code)}</span>${V.phase!=='lobby'?`<span class="pill">점수 ${V.score}</span><span class="pill">남은 카드 ${V.deckLeft}</span>`:''}<span class="sp"></span><span class="dot ${linkOK?'':'bad'}"></span></div>
-  ${linkOK?'':'<p class="soft">연결 중… 잠시만 기다려 주세요</p>'}<div class="chips">${chips}</div>`;
+  ${netHTML()}<div class="chips">${chips}</div>`;
 }
 function mainHTML(){
-  if(!V)return role?'<p class="big">📡</p><h2 class="center">방에 연결하는 중…</h2><p class="center"><button class="txt" data-act="leave">취소</button></p>':homeHTML();
+  if(!V)return role?'<p class="big">📡</p><h2 class="center">방에 연결하는 중…</h2><div class="center">'+netHTML()+'</div><p class="center"><button class="txt" data-act="leave">취소</button></p>':homeHTML();
   const host=V.me===V.hostId,isG=V.me===V.guesserId,G=V.guesserId?pname(V.guesserId):'';
   const foot=`<p class="center">${host&&V.phase!=='lobby'&&V.phase!=='end'&&V.phase!=='result'?'<button class="txt" data-act="skip">이번 차례 건너뛰기</button>':''}<button class="txt" data-act="leave">${host?'방 닫기':'나가기'}</button></p>`;
   let h='';
@@ -376,46 +455,55 @@ function mainHTML(){
     else h=`<h2>${G} 님이 번호를 고르는 중</h2><div class="box"><ol class="card">${V.card.map(w=>`<li>${esc(w)}</li>`).join('')}</ol></div><p class="soft">${G} 님에게 화면을 보여주면 안 돼요!</p>`;
     break;
   case'clue':
-    if(isG)h=`<p class="big">✍️</p><h2 class="center">친구들이 힌트를 쓰는 중</h2><p class="soft center">${V.pick+1}번 단어를 골랐어요. 힌트 ${V.nClues}개 도착</p>`;
+    if(isG)h=V.hintRound===2
+      ?`<p class="big">✍️</p><h2 class="center">친구들이 추가 힌트를 쓰는 중</h2><p class="soft center">추가 힌트 ${V.nClues}개 도착</p>${clueTiles(V.clues,false,noClue())}`
+      :`<p class="big">✍️</p><h2 class="center">친구들이 힌트를 쓰는 중</h2><p class="soft center">${V.pick+1}번 단어를 골랐어요. 힌트 ${V.nClues}개 도착</p>`;
     else{
       h=`<div class="word"><small>${G} 님이 맞힐 단어</small>${esc(V.word)}</div>`;
+      if(V.hintRound===2)h+=`<h2>${G} 님이 추가 힌트를 요청했어요!</h2><p class="soft">이미 나온 힌트와 같은 단어를 쓰면 취소돼요.</p>${clueTiles(V.clues)}`;
       if(V.myClue&&!ui.editing)h+=`<div class="box center"><p class="soft">내 힌트</p><p class="d" style="font-size:32px;margin:0">${esc(V.myClue)}</p><button class="txt" data-act="edit">고치기</button></div><p class="soft center">다른 사람을 기다리는 중…</p>`;
-      else h+=`<p class="d">힌트를 딱 한 단어로!</p><input id="in-clue" maxlength="15" placeholder="띄어쓰기 없이 한 단어" autocomplete="off" value="${ui.editing&&V.myClue?esc(V.myClue):''}"><button data-act="clue">힌트 내기</button>
+      else h+=`<p class="d">${V.hintRound===2?'추가 힌트도':'힌트를'} 딱 한 단어로!</p><input id="in-clue" maxlength="15" placeholder="띄어쓰기 없이 한 단어" autocomplete="off" value="${ui.editing&&V.myClue?esc(V.myClue):''}"><button data-act="clue">힌트 내기</button>
       <p class="soft">다른 사람과 같은 힌트를 쓰면 둘 다 취소돼요.</p>`;
-      h+=`<p class="center"><button class="txt" data-act="repick">모르는 단어예요 (번호 다시 고르기)</button></p>`;
+      if(V.hintRound===1)h+=`<p class="center"><button class="txt" data-act="repick">모르는 단어예요 (번호 다시 고르기)</button></p>`;
       if(host&&V.nClues>0)h+=`<button class="alt" data-act="close">지금 힌트 마감하기</button>`;
     }
     break;
   case'review':
     if(isG)h=`<p class="big">🙈</p><h2 class="center">힌트를 정리하는 중</h2><p class="soft center">겹친 힌트를 걸러내고 있어요</p>`;
-    else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><h2>힌트 확인</h2><p class="soft">겹친 힌트는 자동으로 취소됐어요. 사실상 같은 말이거나 규칙에 어긋난 힌트는 눌러서 취소하세요.</p>${clueTiles(V.clues,true)}<button data-act="reveal">${G} 님에게 공개</button>`;
+    else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><h2>${V.hintRound===2?'추가 힌트 확인':'힌트 확인'}</h2><p class="soft">겹친 힌트는 자동으로 취소됐어요. 사실상 같은 말이거나 규칙에 어긋난 힌트는 눌러서 취소하세요.</p>${clueTiles(V.clues,true)}${V.clues.every(c=>c.invalid)?`<p class="soft center">${V.allSame?'키워드가 모두 동일해서':'힌트가 모두 취소돼서'} 남은 힌트가 없어요. 그래도 ${G} 님은 답을 입력할 수 있어요.</p>`:''}<button data-act="reveal">${G} 님에게 공개</button>`;
     break;
   case'guess':
-    if(isG)h=`<h2>힌트가 도착했어요!</h2>${clueTiles(V.clues)}${V.cancelled?`<p class="soft center">취소된 힌트 ${V.cancelled}개</p>`:''}
-      <input id="in-guess" maxlength="20" placeholder="정답은?" autocomplete="off"><div class="row"><button class="alt" data-act="pass">패스</button><button data-act="guess">정답!</button></div>
-      <p class="soft">기회는 한 번. 틀리면 카드를 한 장 더 잃고, 패스하면 이 카드만 잃어요.</p>`;
-    else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><h2>${G} 님이 고민 중…</h2>${clueTiles(V.clues)}`;
+    if(isG)h=`<h2>${V.clues.length?'힌트가 도착했어요!':'이번엔 힌트가 없어요'}</h2>${clueTiles(V.clues,false,noClue())}${V.cancelled&&V.clues.length?`<p class="soft center">취소된 힌트 ${V.cancelled}개</p>`:''}
+      <input id="in-guess" maxlength="20" placeholder="정답은?" autocomplete="off"><button data-act="guess">정답!</button>
+      <div class="row"><button class="alt" data-act="giveup">${ui.sure?'정말 포기할까요?':'포기'}</button>${V.canMore?'<button class="alt" data-act="more">추가 힌트 요청</button>':'<button class="alt" disabled>추가 힌트 사용함</button>'}</div>
+      <p class="soft">답할 기회는 한 번. 틀리면 카드를 한 장 더 잃고, 포기하면 이 카드만 잃어요. 추가 힌트는 내 차례에 딱 1번만 요청할 수 있어요.</p>`;
+    else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><h2>${G} 님이 고민 중…</h2>${clueTiles(V.clues)}<p class="soft center">${V.canMore?'':'추가 힌트는 이미 사용했어요.'}</p>`;
     break;
   case'judge':
     if(isG)h=`<p class="big">🤔</p><h2 class="center">"${esc(V.guess)}"</h2><p class="soft center">친구들이 판정하는 중…</p>`;
     else h=`<div class="word"><small>정답</small>${esc(V.word)}</div><div class="box center"><p class="soft">${G} 님의 답</p><p class="d" style="font-size:36px;margin:0">${esc(V.guess)}</p></div><div class="row"><button data-act="judge" data-ok="0">오답</button><button class="ok" data-act="judge" data-ok="1">정답 인정</button></div>`;
     break;
   case'result':{
-    const t={correct:'정답! +1점',wrong:'아쉽게 오답',pass:'패스'}[V.outcome];
-    h=`<div class="banner ${V.outcome}">${t}</div><div class="word"><small>${G} 님의 단어</small>${esc(V.word)}</div>
-    ${V.guess?`<p class="center">${G} 님의 답: <b>${esc(V.guess)}</b></p>`:''}${clueTiles(V.clues)}
-    <button data-act="next">${V.deckLeft>0?'다음 라운드':'최종 결과 보기'}</button>`;
+    const t={correct:'정답! +1점',wrong:'아쉽게 오답',giveup:'포기',skip:'건너뜀'}[V.outcome]||'';
+    const why={correct:'',wrong:'카드를 한 장 더 잃었어요.',giveup:'이 카드만 잃었어요.',skip:'방장이 이번 차례를 건너뛰었어요. 카드와 점수는 그대로예요.'}[V.outcome]||'';
+    h=`<div class="banner ${V.outcome}">${t}</div>${why?`<p class="soft center">${why}</p>`:''}
+    ${V.word?`<div class="word"><small>${G} 님의 단어 · 정답</small>${esc(V.word)}</div>`:'<p class="soft center">단어를 고르기 전에 끝났어요.</p>'}
+    <p class="center">${G} 님의 답: <b>${V.guess?esc(V.guess):'(입력 없음)'}</b></p>
+    ${V.clues.length?`<h2>나온 힌트</h2>${clueTiles(V.clues)}`:''}
+    ${host?`<button data-act="next">${V.deckLeft>0?'다음 라운드':'최종 결과 보기'}</button>`:`<p class="soft center">방장이 ${V.deckLeft>0?'다음 라운드로':'최종 결과로'} 넘기기를 기다리는 중…</p>`}`;
     break}
   case'end':{
     const s=V.score,msg=s>=13?'완벽해요! 전설의 팀 🏆':s>=11?'대단해요! 거의 텔레파시 ✨':s>=9?'훌륭해요! 호흡이 척척':s>=7?'꽤 잘했어요 👍':s>=4?'나쁘지 않아요. 한 판 더?':'서로를 좀 더 알아가야겠네요 😂';
-    h=`<div class="score">${s}<small> / ${V.total}</small></div><h2 class="center">${msg}</h2>${host?(V.players.filter(p=>p.online).length<V.minP?'<button disabled>친구들 접속을 기다리는 중…</button>':'<button data-act="start">한 판 더!</button>'):'<p class="soft center">방장이 새 게임을 시작할 수 있어요</p>'}`;
+    const lab={correct:'정답',wrong:'오답',giveup:'포기',skip:'건너뜀'};
+    const hist=(V.history||[]).map(r=>`<li><b>${r.word?esc(r.word):'—'}</b><span class="soft">${esc(r.guesser)}${r.guess&&r.outcome!=='correct'?' → '+esc(r.guess):''}</span><span class="sp"></span><span class="tag ${r.outcome}">${lab[r.outcome]||''}</span></li>`).join('');
+    h=`<div class="score">${s}<small> / ${V.total}</small></div><h2 class="center">${msg}</h2>${hist?`<div class="box"><p class="d">라운드 기록</p><ol class="hist">${hist}</ol></div>`:''}${host?(V.players.filter(p=>p.online).length<V.minP?'<button disabled>친구들 접속을 기다리는 중…</button>':'<button data-act="start">한 판 더!</button>'):'<p class="soft center">방장이 새 게임을 시작할 수 있어요</p>'}`;
     break}
   }
   return h+foot;
 }
 let lastTop='',lastMain='';
 function render(){
-  if(V){const k=V.phase+V.round;if(k!==ui.key){ui.key=k;ui.editing=false}}
+  if(V){const k=V.phase+V.round;if(k!==ui.key){ui.key=k;ui.editing=false;ui.sure=false}}
   const t=topHTML(),m=mainHTML();
   if(t!==lastTop){document.getElementById('top').innerHTML=t;lastTop=t}
   if(m!==lastMain){
@@ -451,6 +539,10 @@ function doAct(a,d){
       if(norm(t)===norm(V.word)){toast('정답 단어는 그대로 쓸 수 없어요');break}
       ui.editing=false;send({t:'act',a:'clue',text:t});break}
     case'guess':{const t=document.getElementById('in-guess').value.trim();if(!t){toast('답을 적어 주세요');break}send({t:'act',a:'guess',text:t});break}
+    case'giveup':
+      // 실수로 누르지 않게 두 번 눌러야 포기
+      if(!ui.sure){ui.sure=true;render();clearTimeout(ui.sureT);ui.sureT=setTimeout(()=>{ui.sure=false;render()},4000);break}
+      ui.sure=false;send({t:'act',a:'giveup'});break;
     case'pick':send({t:'act',a:'pick',i:+d.i});break;
     case'toggle':case'kick':send({t:'act',a,pid:d.pid});break;
     case'judge':send({t:'act',a,ok:d.ok==='1'});break;
@@ -469,7 +561,7 @@ document.addEventListener('keydown',e=>{
   const s=store.get('ddak-session');
   if(s&&myName){
     if(s.role==='host'){const st=store.get('ddak-state');
-      if(st&&st.code===s.code){S=st;role='host';S.players.forEach(p=>p.online=p.id===PID);hostTries=1;V=viewFor(S,PID);startHost();return}}
+      if(st&&st.code===s.code&&!st.solo){S=st;S.clues2=S.clues2||{};S.hintRound=S.hintRound||1;S.history=S.history||[];role='host';S.players.forEach(p=>p.online=p.id===PID);hostTries=1;V=viewFor(S,PID);startHost();return}}
     else if(s.role==='client'){joinRoom(s.code);return}
   }
   render();
